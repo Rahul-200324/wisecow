@@ -1,46 +1,45 @@
+
 #!/usr/bin/env bash
 
+set -e
+
 SRVPORT=4499
-RSPFILE=response
 
-rm -f $RSPFILE
-mkfifo $RSPFILE
-
-get_api() {
-	read line
-	echo $line
-}
-
-handleRequest() {
-    # 1) Process the request
-	get_api
-	mod=`fortune`
-
-cat <<EOF > $RSPFILE
-HTTP/1.1 200
-
-
-<pre>`cowsay $mod`</pre>
-EOF
-}
-
+# Check application dependencies
 prerequisites() {
-	command -v cowsay >/dev/null 2>&1 &&
-	command -v fortune >/dev/null 2>&1 || 
-		{ 
-			echo "Install prerequisites."
-			exit 1
-		}
+    for cmd in fortune cowsay nc; do
+        if ! command -v "$cmd" >/dev/null 2>&1; then
+            echo "Error: $cmd is not installed"
+            exit 1
+        fi
+    done
 }
 
-main() {
-	prerequisites
-	echo "Wisdom served on port=$SRVPORT..."
+# Generate Wisecow response
+handleRequest() {
+    local wisdom
+    wisdom=$(fortune)
 
-	while [ 1 ]; do
-		cat $RSPFILE | nc -lN $SRVPORT | handleRequest
-		sleep 0.01
-	done
+    printf 'HTTP/1.1 200 OK\r\n'
+    printf 'Content-Type: text/html; charset=UTF-8\r\n'
+    printf 'Connection: close\r\n'
+    printf '\r\n'
+
+    printf '<html><body><pre>'
+    cowsay "$wisdom"
+    printf '</pre></body></html>\n'
+}
+
+# Start application server
+main() {
+    prerequisites
+
+    echo "Wisecow application running on port $SRVPORT..."
+
+    while true; do
+        handleRequest | nc -l -p "$SRVPORT" -q 1
+        sleep 0.01
+    done
 }
 
 main
